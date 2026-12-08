@@ -1,0 +1,1772 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>食光・低干預餐費記錄</title>
+
+  <!-- iOS / Android PWA Meta 標籤 -->
+  <meta name="application-name" content="食光餐費" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="食光餐費" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#F7F5FB" id="meta-theme-color" />
+  <meta name="description" content="低心理負擔的個人餐費記錄與預算管理工具" />
+
+  <!-- 動態生成之 Apple Touch Icon 與 Manifest 連結將由腳本掛載 -->
+  <link rel="icon" id="dynamic-favicon" href="" />
+  <link rel="apple-touch-icon" id="dynamic-apple-icon" href="" />
+  <link rel="manifest" id="dynamic-manifest" href="" />
+
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '"Noto Sans TC"', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            lavender: {
+              50: '#F7F5FB',
+              100: '#EEEAF6',
+              200: '#DDD5EE',
+              300: '#C4B7E2',
+              400: '#A594D2',
+              500: '#8874BF',
+              600: '#725CA9',
+              700: '#5D4A8C',
+              800: '#493B6E',
+              900: '#2A233D',
+              950: '#191524',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* 基礎無壓視覺與安全區域適配 */
+    html, body {
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+    .safe-bottom {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .safe-top {
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+    /* 移除數字輸入框預設上下箭頭 */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+    /* 柔和淡入動畫 */
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-soft-in {
+      animation: fadeSlideUp 0.22s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-lavender-50 text-slate-800 dark:bg-lavender-950 dark:text-slate-100 font-sans antialiased transition-colors duration-200 selection:bg-lavender-200 dark:selection:bg-lavender-800">
+
+  <!-- 主應用程式容器（手機優先，桌機置中顯示） -->
+  <div id="app" class="min-h-screen max-w-md mx-auto flex flex-col relative bg-lavender-50 dark:bg-lavender-950">
+
+    <!-- 頂部簡潔標題列 -->
+    <header class="sticky top-0 z-20 safe-top bg-lavender-50/90 dark:bg-lavender-950/90 backdrop-blur-md border-b border-lavender-200/60 dark:border-lavender-800/50 px-5 py-3.5 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-7 h-7 rounded-xl bg-lavender-500/15 dark:bg-lavender-400/20 flex items-center justify-center text-lavender-600 dark:text-lavender-300">
+          <!-- 柔和碗盤圖示 -->
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12h18" />
+            <path d="M5 12a7 7 0 0 0 14 0" />
+            <path d="M9 19h6" />
+          </svg>
+        </div>
+        <h1 id="header-title" class="text-base font-medium tracking-wide text-slate-800 dark:text-slate-100">記錄餐費</h1>
+      </div>
+      <span id="offline-badge" class="hidden text-xs px-2.5 py-1 rounded-full bg-lavender-200/70 dark:bg-lavender-800/70 text-lavender-800 dark:text-lavender-200">離線模式</span>
+    </header>
+
+    <!-- 主內容區（預留底部導覽列空間） -->
+    <main class="flex-1 px-4 pt-4 pb-28 overflow-x-hidden">
+
+      <!-- ========================================== -->
+      <!-- 頁面一：記錄（首頁及快速記帳） -->
+      <!-- ========================================== -->
+      <section id="page-record" class="space-y-5 animate-soft-in">
+        <form id="quick-record-form" class="space-y-5" autocomplete="off">
+
+          <!-- 金額輸入卡片（大字體，方便單手快速輸入） -->
+          <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-5 shadow-sm border border-lavender-100 dark:border-lavender-800/60">
+            <label for="rec-amount" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">金額（新臺幣）</label>
+            <div class="flex items-baseline gap-2 border-b border-lavender-200/80 dark:border-lavender-700/60 pb-2 focus-within:border-lavender-500 transition-colors">
+              <span class="text-xl font-medium text-lavender-500 dark:text-lavender-300 select-none">NT$</span>
+              <input
+                id="rec-amount"
+                type="number"
+                inputmode="numeric"
+                pattern="[0-9]*"
+                min="1"
+                step="1"
+                placeholder="0"
+                required
+                class="w-full bg-transparent text-4xl font-semibold tracking-tight text-slate-800 dark:text-slate-50 placeholder-slate-300 dark:placeholder-slate-600 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <!-- 餐別單選按鈕組 -->
+          <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-5 shadow-sm border border-lavender-100 dark:border-lavender-800/60 space-y-3">
+            <span class="block text-xs font-medium text-slate-500 dark:text-slate-400">餐別</span>
+            <div id="rec-meal-group" class="grid grid-cols-3 gap-2.5">
+              <!-- 由 JS 動態產生 -->
+            </div>
+          </div>
+
+          <!-- 日期與備註 -->
+          <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-5 shadow-sm border border-lavender-100 dark:border-lavender-800/60 space-y-4">
+            <div>
+              <label for="rec-date" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">日期</label>
+              <input
+                id="rec-date"
+                type="date"
+                required
+                class="w-full rounded-2xl bg-lavender-50/70 dark:bg-lavender-950/60 border border-lavender-200/70 dark:border-lavender-800 px-3.5 py-2.5 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:border-lavender-500"
+              />
+            </div>
+
+            <div>
+              <label for="rec-note" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1.5">備註（選填）</label>
+              <input
+                id="rec-note"
+                type="text"
+                maxlength="60"
+                placeholder="例如：巷口麵店、拿鐵..."
+                class="w-full rounded-2xl bg-lavender-50/70 dark:bg-lavender-950/60 border border-lavender-200/70 dark:border-lavender-800 px-3.5 py-2.5 text-sm text-slate-700 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-lavender-500"
+              />
+            </div>
+
+            <!-- 付款方式（選填，可再次點擊取消） -->
+            <div class="space-y-2 pt-1">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">付款方式（選填）</span>
+                <span class="text-[11px] text-slate-400 dark:text-slate-500">再次點擊可取消</span>
+              </div>
+              <div id="rec-payment-group" class="grid grid-cols-2 gap-2">
+                <!-- 由 JS 動態產生 -->
+              </div>
+            </div>
+          </div>
+
+          <!-- 儲存按鈕 -->
+          <button
+            type="submit"
+            class="w-full py-4 rounded-2xl bg-lavender-500 hover:bg-lavender-600 active:scale-[0.99] text-white font-medium text-base shadow-sm shadow-lavender-500/20 transition-all"
+          >
+            儲存記錄
+          </button>
+        </form>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- 頁面二：明細（消費明細，僅供核對與修正） -->
+      <!-- ========================================== -->
+      <section id="page-details" class="hidden space-y-4 animate-soft-in">
+        <!-- 篩選列與補登按鈕 -->
+        <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-4 shadow-sm border border-lavender-100 dark:border-lavender-800/60 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">篩選條件</span>
+            <div class="flex items-center gap-2">
+              <button id="btn-clear-filter" type="button" class="text-xs text-lavender-600 dark:text-lavender-300 px-2.5 py-1 rounded-xl hover:bg-lavender-100 dark:hover:bg-lavender-800/60 transition-colors">
+                清除篩選
+              </button>
+              <button id="btn-open-add-modal" type="button" class="text-xs font-medium bg-lavender-500 hover:bg-lavender-600 text-white px-3 py-1.5 rounded-xl transition-colors">
+                ＋ 補登一筆
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <input
+              id="filter-month"
+              type="month"
+              aria-label="篩選月份"
+              class="w-full rounded-2xl bg-lavender-50/70 dark:bg-lavender-950/60 border border-lavender-200/70 dark:border-lavender-800 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:border-lavender-500"
+            />
+            <select
+              id="filter-meal"
+              aria-label="篩選餐別"
+              class="w-full rounded-2xl bg-lavender-50/70 dark:bg-lavender-950/60 border border-lavender-200/70 dark:border-lavender-800 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:border-lavender-500"
+            >
+              <option value="">全部餐別</option>
+              <option value="早餐">早餐</option>
+              <option value="午餐">午餐</option>
+              <option value="晚餐">晚餐</option>
+              <option value="點心">點心</option>
+              <option value="飲料">飲料</option>
+              <option value="其他">其他</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 記錄清單容器（不顯示每日小計與平均比較） -->
+        <div id="details-list" class="space-y-4">
+          <!-- 由 JS 動態渲染 -->
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- 頁面三：週報（每週財務檢視 & 每月結算） -->
+      <!-- ========================================== -->
+      <section id="page-report" class="hidden space-y-4 animate-soft-in">
+        <!-- 頂部平靜分頁切換 -->
+        <div class="bg-lavender-100/80 dark:bg-lavender-900/70 p-1 rounded-2xl grid grid-cols-2 gap-1">
+          <button id="tab-weekly" type="button" class="py-2.5 rounded-xl text-sm font-medium transition-all bg-white dark:bg-lavender-800 text-lavender-700 dark:text-lavender-100 shadow-sm">
+            每週檢視
+          </button>
+          <button id="tab-monthly" type="button" class="py-2.5 rounded-xl text-sm font-medium transition-all text-slate-500 dark:text-slate-400">
+            每月結算
+          </button>
+        </div>
+
+        <!-- 子分頁 A：每週檢視 -->
+        <div id="subpage-weekly" class="space-y-4">
+          <!-- 週期切換列 -->
+          <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-4 shadow-sm border border-lavender-100 dark:border-lavender-800/60 flex items-center justify-between">
+            <button id="btn-prev-week" type="button" aria-label="上一週" class="p-2.5 rounded-xl text-slate-500 hover:bg-lavender-100 dark:hover:bg-lavender-800/60 transition-colors">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <div class="text-center">
+              <div id="weekly-period-label" class="text-sm font-medium text-slate-800 dark:text-slate-100"></div>
+              <div id="weekly-period-sub" class="text-xs text-slate-400 dark:text-slate-500 mt-0.5">每週一檢視前一週</div>
+            </div>
+            <button id="btn-next-week" type="button" aria-label="下一週" class="p-2.5 rounded-xl text-slate-500 hover:bg-lavender-100 dark:hover:bg-lavender-800/60 transition-colors">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+            </button>
+          </div>
+
+          <!-- 預設收合狀態卡片 -->
+          <div id="weekly-collapsed-card" class="bg-white dark:bg-lavender-900/60 rounded-3xl p-6 shadow-sm border border-lavender-100 dark:border-lavender-800/60 text-center space-y-4">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-lavender-100 dark:bg-lavender-800/60 flex items-center justify-center text-lavender-600 dark:text-lavender-300">
+              <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="3" />
+                <path d="M16 2v4M8 2v4M3 10h18" />
+              </svg>
+            </div>
+            <div class="space-y-1">
+              <p class="text-sm font-medium text-slate-700 dark:text-slate-200">每週一次的平靜檢視</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">平時只需安心記錄，準備好時再展開查看本週與本月節奏。</p>
+            </div>
+            <button id="btn-expand-weekly" type="button" class="w-full py-3.5 rounded-2xl bg-lavender-500 hover:bg-lavender-600 text-white text-sm font-medium transition-colors">
+              開啟本週餐費週報
+            </button>
+          </div>
+
+          <!-- 展開後的週報內容 -->
+          <div id="weekly-expanded-content" class="hidden space-y-4 animate-soft-in">
+            <!-- 記錄完整度確認 -->
+            <label class="flex items-start gap-3 bg-white dark:bg-lavender-900/60 rounded-3xl p-4 shadow-sm border border-lavender-100 dark:border-lavender-800/60 cursor-pointer">
+              <input id="weekly-complete-checkbox" type="checkbox" class="mt-0.5 w-5 h-5 rounded-md accent-lavender-500 cursor-pointer" />
+              <div class="text-sm text-slate-700 dark:text-slate-200 leading-snug">
+                我已確認此期間消費記錄完整（含補登）
+              </div>
+            </label>
+
+            <!-- 週報主要數據卡片 -->
+            <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-5 shadow-sm border border-lavender-100 dark:border-lavender-800/60 space-y-4">
+              <div class="flex items-center justify-between pb-3 border-b border-lavender-100 dark:border-lavender-800/60">
+                <span class="text-sm text-slate-500 dark:text-slate-400">本週餐費總額</span>
+                <span id="wk-total" class="text-lg font-semibold text-slate-800 dark:text-slate-100">NT$0</span>
+              </div>
+
+              <div class="flex items-center justify-between">
+                <span id="wk-month-label" class="text-sm text-slate-500 dark:text-slate-400">本月累計餐費</span>
+                <span id="wk-month-total" class="text-base font-medium text-slate-700 dark:text-slate-200">NT$0</span>
+              </div>
+
+              <div class="flex items-center justify-between">
+                <span class="text-sm text-slate-500 dark:text-slate-400">本月剩餘天數</span>
+                <span id="wk-month-remaining-days" class="text-base font-medium text-slate-700 dark:text-slate-200">0 天</span>
+              </div>
+
+              <div class="pt-3 border-t border-lavender-100 dark:border-lavender-800/60 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-sm text-slate-500 dark:text-slate-400">本月預估餐費總額</span>
+                  <span id="wk-month-estimated" class="text-base font-semibold text-lavender-700 dark:text-lavender-300">NT$0</span>
+                </div>
+                <p id="wk-incomplete-hint" class="hidden text-xs text-slate-500 dark:text-slate-400 bg-lavender-50 dark:bg-lavender-950/60 rounded-xl px-3 py-2">
+                  資料尚未確認補登完整，預估結果可能不準確。
+                </p>
+              </div>
+            </div>
+
+            <!-- 預算達成風險狀態（柔和中性色） -->
+            <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-5 shadow-sm border border-lavender-100 dark:border-lavender-800/60 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-sm text-slate-500 dark:text-slate-400">本月預算狀態</span>
+                <span id="wk-risk-badge" class="text-xs font-medium px-3 py-1 rounded-full">穩定</span>
+              </div>
+              <p id="wk-risk-message" class="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                維持目前的消費節奏即可。
+              </p>
+              <div class="text-xs text-slate-400 dark:text-slate-500 pt-1">
+                參考預算：<span id="wk-budget-ref">NT$10,000</span>
+              </div>
+            </div>
+
+            <button id="btn-collapse-weekly" type="button" class="w-full py-2.5 text-xs text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
+              收合週報
+            </button>
+          </div>
+        </div>
+
+        <!-- 子分頁 B：每月結算 -->
+        <div id="subpage-monthly" class="hidden space-y-4">
+          <!-- 月份選擇器 -->
+          <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-4 shadow-sm border border-lavender-100 dark:border-lavender-800/60 flex items-center justify-between gap-3">
+            <label for="monthly-picker" class="text-sm text-slate-500 dark:text-slate-400 shrink-0">結算月份</label>
+            <input
+              id="monthly-picker"
+              type="month"
+              class="rounded-2xl bg-lavender-50/70 dark:bg-lavender-950/60 border border-lavender-200/70 dark:border-lavender-800 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:border-lavender-500"
+            />
+          </div>
+
+          <!-- 當月尚未結束提示 -->
+          <div id="monthly-ongoing-notice" class="hidden bg-lavender-100/70 dark:bg-lavender-900/70 rounded-2xl px-4 py-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            本月尚未結束，完整月報將於月底後結算。您仍可切換上方月份檢視過去已結算的歷史月報。
+          </div>
+
+          <!-- 月報核心數據 -->
+          <div id="monthly-report-body" class="space-y-4">
+            <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-5 shadow-sm border border-lavender-100 dark:border-lavender-800/60 space-y-3.5">
+              <div class="flex items-center justify-between">
+                <span class="text-sm text-slate-500 dark:text-slate-400">當月餐費預算</span>
+                <span id="mo-budget" class="text-base font-medium text-slate-700 dark:text-slate-200">NT$10,000</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-sm text-slate-500 dark:text-slate-400">當月實際餐費</span>
+                <span id="mo-actual" class="text-lg font-semibold text-slate-800 dark:text-slate-100">NT$0</span>
+              </div>
+              <div class="flex items-center justify-between pt-2.5 border-t border-lavender-100 dark:border-lavender-800/60">
+                <span class="text-sm text-slate-500 dark:text-slate-400">預算差額</span>
+                <span id="mo-diff" class="text-sm font-medium text-slate-700 dark:text-slate-200">NT$0</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-sm text-slate-500 dark:text-slate-400">是否在預算範圍內</span>
+                <span id="mo-within" class="text-xs font-medium px-2.5 py-1 rounded-full bg-lavender-100 dark:bg-lavender-800 text-lavender-800 dark:text-lavender-200">是</span>
+              </div>
+              <p class="text-[11px] text-slate-400 dark:text-slate-500 pt-1">
+                每月預算皆獨立重新計算，不將上月結餘或超支帶入下個月。
+              </p>
+            </div>
+
+            <!-- 各餐別支出統計（簡潔清單） -->
+            <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-5 shadow-sm border border-lavender-100 dark:border-lavender-800/60 space-y-3">
+              <h3 class="text-sm font-medium text-slate-700 dark:text-slate-200">各餐別支出統計</h3>
+              <div id="mo-meal-stats" class="space-y-2.5 text-sm">
+                <!-- 由 JS 動態產生 -->
+              </div>
+            </div>
+
+            <!-- 個人使用感受 -->
+            <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-5 shadow-sm border border-lavender-100 dark:border-lavender-800/60 space-y-3">
+              <div>
+                <h3 class="text-sm font-medium text-slate-700 dark:text-slate-200">本月個人使用感受</h3>
+                <p class="text-xs text-slate-400 dark:text-slate-500 mt-0.5">記錄這個月與預算相處的真實感受，協助調整步調。</p>
+              </div>
+              <div id="mo-feeling-group" class="space-y-2">
+                <!-- 由 JS 動態產生 -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- 頁面四：設定 -->
+      <!-- ========================================== -->
+      <section id="page-settings" class="hidden space-y-4 animate-soft-in">
+
+        <!-- 預算與分界設定 -->
+        <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-5 shadow-sm border border-lavender-100 dark:border-lavender-800/60 space-y-4">
+          <h2 class="text-sm font-medium text-slate-800 dark:text-slate-100">預算設定</h2>
+
+          <div>
+            <label for="set-budget" class="block text-xs text-slate-500 dark:text-slate-400 mb-1.5">每月餐費預算（NT$）</label>
+            <input
+              id="set-budget"
+              type="number"
+              inputmode="numeric"
+              min="100"
+              step="100"
+              class="w-full rounded-2xl bg-lavender-50/70 dark:bg-lavender-950/60 border border-lavender-200/70 dark:border-lavender-800 px-3.5 py-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-lavender-500"
+            />
+          </div>
+
+          <div>
+            <label for="set-threshold" class="block text-xs text-slate-500 dark:text-slate-400 mb-1.5">「留意」與「需調整」超支分界（%）</label>
+            <input
+              id="set-threshold"
+              type="number"
+              inputmode="numeric"
+              min="1"
+              max="100"
+              step="1"
+              class="w-full rounded-2xl bg-lavender-50/70 dark:bg-lavender-950/60 border border-lavender-200/70 dark:border-lavender-800 px-3.5 py-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-lavender-500"
+            />
+            <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">預設為 10%：預估月支出超過預算 10% 時顯示為「需調整」。</p>
+          </div>
+
+          <button id="btn-save-budget-settings" type="button" class="w-full py-3 rounded-2xl bg-lavender-500 hover:bg-lavender-600 text-white text-sm font-medium transition-colors">
+            儲存預算設定
+          </button>
+        </div>
+
+        <!-- 外觀模式 -->
+        <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-5 shadow-sm border border-lavender-100 dark:border-lavender-800/60 space-y-3">
+          <h2 class="text-sm font-medium text-slate-800 dark:text-slate-100">外觀模式</h2>
+          <div id="theme-selector" class="grid grid-cols-3 gap-2">
+            <button data-theme="system" type="button" class="theme-btn py-2.5 rounded-xl text-xs font-medium border transition-all">跟隨系統</button>
+            <button data-theme="light" type="button" class="theme-btn py-2.5 rounded-xl text-xs font-medium border transition-all">淺色模式</button>
+            <button data-theme="dark" type="button" class="theme-btn py-2.5 rounded-xl text-xs font-medium border transition-all">深色模式</button>
+          </div>
+        </div>
+
+        <!-- 資料匯出與備份 -->
+        <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-5 shadow-sm border border-lavender-100 dark:border-lavender-800/60 space-y-3">
+          <h2 class="text-sm font-medium text-slate-800 dark:text-slate-100">資料匯出與備份</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">所有資料皆儲存在您的裝置本機（IndexedDB），不需登入帳號，也不會上傳至雲端。</p>
+          <div class="space-y-2.5 pt-1">
+            <button id="btn-export-csv" type="button" class="w-full py-3 px-4 rounded-2xl bg-lavender-50 dark:bg-lavender-950/60 hover:bg-lavender-100 dark:hover:bg-lavender-800/60 text-slate-700 dark:text-slate-200 text-sm font-medium text-left flex items-center justify-between transition-colors">
+              <span>匯出 CSV 餐費明細</span>
+              <span class="text-xs text-lavender-600 dark:text-lavender-300">Excel 適用</span>
+            </button>
+            <button id="btn-export-json" type="button" class="w-full py-3 px-4 rounded-2xl bg-lavender-50 dark:bg-lavender-950/60 hover:bg-lavender-100 dark:hover:bg-lavender-800/60 text-slate-700 dark:text-slate-200 text-sm font-medium text-left flex items-center justify-between transition-colors">
+              <span>匯出 JSON 完整備份</span>
+              <span class="text-xs text-lavender-600 dark:text-lavender-300">含設定與檢視</span>
+            </button>
+            <label class="w-full py-3 px-4 rounded-2xl bg-lavender-50 dark:bg-lavender-950/60 hover:bg-lavender-100 dark:hover:bg-lavender-800/60 text-slate-700 dark:text-slate-200 text-sm font-medium flex items-center justify-between cursor-pointer transition-colors">
+              <span>匯入 JSON 還原資料</span>
+              <span class="text-xs text-lavender-600 dark:text-lavender-300">選擇檔案</span>
+              <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <!-- PWA 部署檔案下載區 -->
+        <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-5 shadow-sm border border-lavender-100 dark:border-lavender-800/60 space-y-3">
+          <h2 class="text-sm font-medium text-slate-800 dark:text-slate-100">PWA 安裝與部署檔案</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            若您將本網頁部署至 HTTPS 靜態空間（如 GitHub Pages、Cloudflare Pages），可下載以下標準檔案放置於同目錄，以啟用完整離線快取與主畫面安裝體驗。
+          </p>
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button id="btn-download-manifest" type="button" class="py-2.5 px-3 rounded-2xl border border-lavender-200 dark:border-lavender-700 text-xs font-medium text-lavender-700 dark:text-lavender-200 hover:bg-lavender-50 dark:hover:bg-lavender-800/50 transition-colors">
+              下載 manifest.json
+            </button>
+            <button id="btn-download-sw" type="button" class="py-2.5 px-3 rounded-2xl border border-lavender-200 dark:border-lavender-700 text-xs font-medium text-lavender-700 dark:text-lavender-200 hover:bg-lavender-50 dark:hover:bg-lavender-800/50 transition-colors">
+              下載 sw.js
+            </button>
+          </div>
+        </div>
+
+        <!-- 刪除全部資料 -->
+        <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-5 shadow-sm border border-lavender-100 dark:border-lavender-800/60 space-y-3">
+          <h2 class="text-sm font-medium text-slate-800 dark:text-slate-100">資料重置</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">清除此裝置上的所有餐費記錄、週報與月報資料。建議執行前先匯出 JSON 備份。</p>
+          <button id="btn-open-delete-all" type="button" class="w-full py-3 rounded-2xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium transition-colors">
+            刪除全部資料
+          </button>
+        </div>
+
+      </section>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- 底部固定導覽列（適合單手操作） -->
+    <!-- ========================================== -->
+    <nav class="fixed bottom-0 left-0 right-0 z-30 safe-bottom bg-white/95 dark:bg-lavender-950/95 backdrop-blur-md border-t border-lavender-200/70 dark:border-lavender-800/60">
+      <div class="max-w-md mx-auto grid grid-cols-4 px-2 py-1.5">
+        <button data-nav="record" type="button" class="nav-btn flex flex-col items-center justify-center py-2 rounded-2xl transition-colors text-lavender-600 dark:text-lavender-300">
+          <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          <span class="text-[11px] font-medium">記錄</span>
+        </button>
+
+        <button data-nav="details" type="button" class="nav-btn flex flex-col items-center justify-center py-2 rounded-2xl transition-colors text-slate-400 dark:text-slate-500">
+          <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+          </svg>
+          <span class="text-[11px] font-medium">明細</span>
+        </button>
+
+        <button data-nav="report" type="button" class="nav-btn flex flex-col items-center justify-center py-2 rounded-2xl transition-colors text-slate-400 dark:text-slate-500">
+          <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="3" />
+            <path d="M16 2v4M8 2v4M3 10h18" />
+          </svg>
+          <span class="text-[11px] font-medium">週報</span>
+        </button>
+
+        <button data-nav="settings" type="button" class="nav-btn flex flex-col items-center justify-center py-2 rounded-2xl transition-colors text-slate-400 dark:text-slate-500">
+          <svg class="w-5 h-5 mb-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+          <span class="text-[11px] font-medium">設定</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- 柔和提示 Toast -->
+  <!-- ========================================== -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-200">
+    <div id="toast-text" class="px-5 py-2.5 rounded-full bg-lavender-700 dark:bg-lavender-200 text-white dark:text-lavender-950 text-sm font-medium shadow-lg">
+      已記錄
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- 底部彈出視窗：補登 / 編輯單筆記錄 -->
+  <!-- ========================================== -->
+  <div id="modal-expense" class="fixed inset-0 z-40 hidden items-end sm:items-center justify-center bg-slate-900/40 backdrop-blur-xs">
+    <div class="w-full max-w-md bg-white dark:bg-lavender-950 rounded-t-3xl sm:rounded-3xl p-5 pb-8 sm:pb-6 space-y-4 shadow-xl border-t sm:border border-lavender-200/60 dark:border-lavender-800 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 id="modal-expense-title" class="text-base font-medium text-slate-800 dark:text-slate-100">編輯記錄</h3>
+        <button id="btn-close-expense-modal" type="button" class="p-2 rounded-xl text-slate-400 hover:bg-lavender-100 dark:hover:bg-lavender-800">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="modal-expense-form" class="space-y-4">
+        <input id="edit-id" type="hidden" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="edit-date" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">日期</label>
+            <input id="edit-date" type="date" required class="w-full rounded-2xl bg-lavender-50 dark:bg-lavender-900/60 border border-lavender-200 dark:border-lavender-800 px-3 py-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-lavender-500" />
+          </div>
+          <div>
+            <label for="edit-amount" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">金額（NT$）</label>
+            <input id="edit-amount" type="number" inputmode="numeric" min="1" step="1" required class="w-full rounded-2xl bg-lavender-50 dark:bg-lavender-900/60 border border-lavender-200 dark:border-lavender-800 px-3 py-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-lavender-500" />
+          </div>
+        </div>
+
+        <div>
+          <span class="block text-xs text-slate-500 dark:text-slate-400 mb-1.5">餐別</span>
+          <div id="edit-meal-group" class="grid grid-cols-3 gap-2"></div>
+        </div>
+
+        <div>
+          <label for="edit-note" class="block text-xs text-slate-500 dark:text-slate-400 mb-1">備註（選填）</label>
+          <input id="edit-note" type="text" maxlength="60" class="w-full rounded-2xl bg-lavender-50 dark:bg-lavender-900/60 border border-lavender-200 dark:border-lavender-800 px-3 py-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-lavender-500" />
+        </div>
+
+        <div>
+          <span class="block text-xs text-slate-500 dark:text-slate-400 mb-1.5">付款方式（選填，再次點擊可取消）</span>
+          <div id="edit-payment-group" class="grid grid-cols-2 gap-2"></div>
+        </div>
+
+        <div class="flex gap-2.5 pt-2">
+          <button id="btn-delete-single" type="button" class="hidden px-4 py-3 rounded-2xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            刪除
+          </button>
+          <button type="submit" class="flex-1 py-3 rounded-2xl bg-lavender-500 hover:bg-lavender-600 text-white text-sm font-medium transition-colors">
+            儲存
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- 確認對話框：JSON 匯入覆蓋確認 -->
+  <!-- ========================================== -->
+  <div id="modal-import-confirm" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+    <div class="w-full max-w-sm bg-white dark:bg-lavender-950 rounded-3xl p-5 space-y-4 shadow-xl border border-lavender-200/60 dark:border-lavender-800">
+      <h3 class="text-base font-medium text-slate-800 dark:text-slate-100">確認還原備份資料？</h3>
+      <p class="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+        匯入 JSON 備份將會覆蓋目前的餐費記錄與設定。確定要繼續嗎？
+      </p>
+      <div class="flex gap-2.5 pt-1">
+        <button id="btn-cancel-import" type="button" class="flex-1 py-2.5 rounded-2xl bg-lavender-50 dark:bg-lavender-900 text-slate-600 dark:text-slate-300 text-sm font-medium">取消</button>
+        <button id="btn-confirm-import" type="button" class="flex-1 py-2.5 rounded-2xl bg-lavender-500 text-white text-sm font-medium">確認還原</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- 二次確認對話框：刪除全部資料 -->
+  <!-- ========================================== -->
+  <div id="modal-delete-all" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+    <div class="w-full max-w-sm bg-white dark:bg-lavender-950 rounded-3xl p-5 space-y-4 shadow-xl border border-lavender-200/60 dark:border-lavender-800">
+      <h3 class="text-base font-medium text-slate-800 dark:text-slate-100">刪除全部資料（二次確認）</h3>
+      <p class="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+        此操作將永久清除本機中的所有餐費記錄、週報與月報資料，且無法復原。請於下方輸入「<span class="font-medium text-slate-700 dark:text-slate-200">確認刪除</span>」以繼續。
+      </p>
+      <input id="input-delete-confirm" type="text" placeholder="請輸入：確認刪除" class="w-full rounded-2xl bg-lavender-50 dark:bg-lavender-900/60 border border-lavender-200 dark:border-lavender-800 px-3.5 py-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-lavender-500" />
+      <div class="flex gap-2.5 pt-1">
+        <button id="btn-cancel-delete-all" type="button" class="flex-1 py-2.5 rounded-2xl bg-lavender-50 dark:bg-lavender-900 text-slate-600 dark:text-slate-300 text-sm font-medium">取消</button>
+        <button id="btn-confirm-delete-all" type="button" disabled class="flex-1 py-2.5 rounded-2xl bg-slate-700 dark:bg-slate-200 text-white dark:text-slate-900 text-sm font-medium disabled:opacity-40 transition-opacity">執行刪除</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================
+     * 食光・個人低干預餐費管理 PWA 核心腳本
+     * ============================================================
+     */
+
+    // 常數定義
+    const MEAL_TYPES = ['早餐', '午餐', '晚餐', '點心', '飲料', '其他'];
+    const PAYMENT_METHODS = ['現金', '一銀信用卡', '台新信用卡', '其他'];
+    const MONTHLY_FEELINGS = [
+      '消費自在，沒有財務壓力。',
+      '偶爾會為了記帳而刻意節省。',
+      '經常會為了記帳而刻意節省。',
+      '沒有感受到預算限制，容易消費過多。'
+    ];
+    const V2_RESERVED_STORES = [
+      'quarterlySocialFund',
+      'outOfCountyTrips',
+      'japanTravelFund',
+      'creditCardPayables',
+      'emergencyFund',
+      'monthlyFreeBudget'
+    ];
+
+    const DEFAULT_SETTINGS = {
+      monthlyBudget: 10000,
+      riskThresholdPercent: 10,
+      theme: 'system' // 'system' | 'light' | 'dark'
+    };
+
+    // 應用程式狀態
+    const state = {
+      currentPage: 'record',
+      reportSubTab: 'weekly',
+      settings: { ...DEFAULT_SETTINGS },
+      expenses: [],
+      // 快速記帳表單選取狀態
+      recMealType: '',
+      recPaymentMethod: '',
+      // 編輯彈窗選取狀態
+      editMealType: '',
+      editPaymentMethod: '',
+      // 週報狀態（預設對應上一週，且預設收合）
+      selectedWeekMonday: null,
+      isWeeklyExpanded: false,
+      // 月報狀態（預設對應上一個已結束月份）
+      selectedMonthKey: '',
+      // 待匯入 JSON 暫存
+      pendingImportData: null
+    };
+
+    // ============================================================
+    // 1. IndexedDB 資料存取層（含第二版預留結構）
+    // ============================================================
+    const DB_NAME = 'MealPeaceDB';
+    const DB_VERSION = 1;
+    let dbInstance = null;
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        if (dbInstance) return resolve(dbInstance);
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        request.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains('expenses')) {
+            const store = db.createObjectStore('expenses', { keyPath: 'id' });
+            store.createIndex('date', 'date', { unique: false });
+          }
+          if (!db.objectStoreNames.contains('settings')) {
+            db.createObjectStore('settings', { keyPath: 'key' });
+          }
+          if (!db.objectStoreNames.contains('weeklyChecks')) {
+            db.createObjectStore('weeklyChecks', { keyPath: 'weekKey' });
+          }
+          if (!db.objectStoreNames.contains('monthlyReviews')) {
+            db.createObjectStore('monthlyReviews', { keyPath: 'monthKey' });
+          }
+          // 預留未來第二版擴充資料表（第一版不呈現 UI）
+          V2_RESERVED_STORES.forEach((storeName) => {
+            if (!db.objectStoreNames.contains(storeName)) {
+              db.createObjectStore(storeName, { keyPath: 'id' });
+            }
+          });
+        };
+        request.onsuccess = (e) => {
+          dbInstance = e.target.result;
+          resolve(dbInstance);
+        };
+        request.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    async function dbGetAll(storeName) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function dbGet(storeName, key) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function dbPut(storeName, value) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).put(value);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function dbDelete(storeName, key) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).delete(key);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function dbClear(storeName) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).clear();
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    // ============================================================
+    // 2. 日期與格式化工具
+    // ============================================================
+    function formatDateYMD(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getTodayYMD() {
+      return formatDateYMD(new Date());
+    }
+
+    function parseYMD(ymd) {
+      const [y, m, d] = ymd.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function addDays(date, days) {
+      const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      copy.setDate(copy.getDate() + days);
+      return copy;
+    }
+
+    function formatCurrency(amount) {
+      return `NT$${Math.round(amount).toLocaleString('zh-TW')}`;
+    }
+
+    function getWeekdayZh(ymd) {
+      const names = ['日', '一', '二', '三', '四', '五', '六'];
+      return names[parseYMD(ymd).getDay()];
+    }
+
+    // 取得「上一週的星期一」（週一至週日為一週）
+    function getLastWeekMonday() {
+      const today = new Date();
+      const day = today.getDay(); // 0=日, 1=一, ..., 6=六
+      const diffToThisMonday = day === 0 ? -6 : 1 - day;
+      const thisMonday = addDays(today, diffToThisMonday);
+      return addDays(thisMonday, -7);
+    }
+
+    // 取得上一個已結束的月份 YYYY-MM
+    function getPreviousMonthKey() {
+      const now = new Date();
+      const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function getCurrentMonthKey() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    // ============================================================
+    // 3. 提示 Toast 與主題切換
+    // ============================================================
+    let toastTimer = null;
+    function showToast(message) {
+      const el = document.getElementById('toast');
+      const textEl = document.getElementById('toast-text');
+      textEl.textContent = message;
+      el.classList.remove('opacity-0', '-translate-y-2');
+      el.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('opacity-0', '-translate-y-2');
+        el.classList.remove('opacity-100', 'translate-y-0');
+      }, 1800);
+    }
+
+    function applyTheme(theme) {
+      const html = document.documentElement;
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const isDark = theme === 'dark' || (theme === 'system' && prefersDark);
+      html.classList.toggle('dark', isDark);
+      const metaTheme = document.getElementById('meta-theme-color');
+      if (metaTheme) metaTheme.setAttribute('content', isDark ? '#191524' : '#F7F5FB');
+
+      // 更新設定頁按鈕樣式
+      document.querySelectorAll('.theme-btn').forEach((btn) => {
+        const active = btn.dataset.theme === theme;
+        btn.className = active
+          ? 'theme-btn py-2.5 rounded-xl text-xs font-medium border border-lavender-500 bg-lavender-500 text-white transition-all'
+          : 'theme-btn py-2.5 rounded-xl text-xs font-medium border border-lavender-200 dark:border-lavender-800 text-slate-600 dark:text-slate-300 transition-all';
+      });
+    }
+
+    // ============================================================
+    // 4. 共用按鈕組渲染（餐別 & 付款方式）
+    // ============================================================
+    function renderOptionButtons(containerId, options, selectedValue, onSelect, allowDeselect = false) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = '';
+      options.forEach((opt) => {
+        const isSelected = opt === selectedValue;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = opt;
+        btn.className = isSelected
+          ? 'py-2.5 px-3 rounded-2xl text-sm font-medium bg-lavender-500 text-white shadow-xs transition-all'
+          : 'py-2.5 px-3 rounded-2xl text-sm font-medium bg-lavender-50/80 dark:bg-lavender-950/60 text-slate-600 dark:text-slate-300 border border-lavender-200/60 dark:border-lavender-800/80 hover:border-lavender-400 transition-all';
+        btn.addEventListener('click', () => {
+          const nextVal = (allowDeselect && isSelected) ? '' : opt;
+          onSelect(nextVal);
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    // ============================================================
+    // 5. 頁面切換與導覽
+    // ============================================================
+    const PAGE_TITLES = {
+      record: '記錄餐費',
+      details: '消費明細',
+      report: '財務檢視',
+      settings: '設定'
+    };
+
+    function switchPage(pageName) {
+      state.currentPage = pageName;
+      ['record', 'details', 'report', 'settings'].forEach((p) => {
+        const sec = document.getElementById(`page-${p}`);
+        if (p === pageName) {
+          sec.classList.remove('hidden');
+        } else {
+          sec.classList.add('hidden');
+        }
+      });
+
+      document.getElementById('header-title').textContent = PAGE_TITLES[pageName];
+
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        const active = btn.dataset.nav === pageName;
+        btn.classList.toggle('text-lavender-600', active);
+        btn.classList.toggle('dark:text-lavender-300', active);
+        btn.classList.toggle('text-slate-400', !active);
+        btn.classList.toggle('dark:text-slate-500', !active);
+      });
+
+      if (pageName === 'details') {
+        renderDetailsPage();
+      } else if (pageName === 'report') {
+        // 每次進入週報頁，確保每週檢視預設收合
+        state.isWeeklyExpanded = false;
+        renderWeeklyView();
+        renderMonthlyView();
+      } else if (pageName === 'settings') {
+        renderSettingsPage();
+      }
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    // ============================================================
+    // 6. 頁面一：快速記帳
+    // ============================================================
+    function initRecordPage() {
+      document.getElementById('rec-date').value = getTodayYMD();
+      refreshRecordButtons();
+
+      document.getElementById('quick-record-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const amountVal = Number(document.getElementById('rec-amount').value);
+        const dateVal = document.getElementById('rec-date').value;
+        const noteVal = document.getElementById('rec-note').value.trim();
+
+        if (!amountVal || amountVal <= 0) {
+          showToast('請輸入金額');
+          return;
+        }
+        if (!state.recMealType) {
+          showToast('請選擇餐別');
+          return;
+        }
+        if (!dateVal) {
+          showToast('請選擇日期');
+          return;
+        }
+
+        const nowIso = new Date().toISOString();
+        const record = {
+          id: `exp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          date: dateVal,
+          mealType: state.recMealType,
+          amount: Math.round(amountVal),
+          paymentMethod: state.recPaymentMethod || '',
+          note: noteVal,
+          createdAt: nowIso,
+          updatedAt: nowIso
+        };
+
+        try {
+          await dbPut('expenses', record);
+          state.expenses.push(record);
+
+          // 儲存後行為：僅顯示「已記錄」，自動清空欄位（日期維持當日）
+          document.getElementById('rec-amount').value = '';
+          document.getElementById('rec-note').value = '';
+          document.getElementById('rec-date').value = getTodayYMD();
+          state.recMealType = '';
+          state.recPaymentMethod = '';
+          refreshRecordButtons();
+
+          showToast('已記錄');
+        } catch (err) {
+          console.error(err);
+          showToast('儲存時發生錯誤');
+        }
+      });
+    }
+
+    function refreshRecordButtons() {
+      renderOptionButtons('rec-meal-group', MEAL_TYPES, state.recMealType, (val) => {
+        state.recMealType = val;
+        refreshRecordButtons();
+      }, false);
+      renderOptionButtons('rec-payment-group', PAYMENT_METHODS, state.recPaymentMethod, (val) => {
+        state.recPaymentMethod = val;
+        refreshRecordButtons();
+      }, true);
+    }
+
+    // ============================================================
+    // 7. 頁面二：消費明細（不顯示每日小計與平均比較）
+    // ============================================================
+    function renderDetailsPage() {
+      const monthFilter = document.getElementById('filter-month').value;
+      const mealFilter = document.getElementById('filter-meal').value;
+      const container = document.getElementById('details-list');
+
+      let filtered = [...state.expenses];
+      if (monthFilter) {
+        filtered = filtered.filter((item) => item.date.startsWith(monthFilter));
+      }
+      if (mealFilter) {
+        filtered = filtered.filter((item) => item.mealType === mealFilter);
+      }
+
+      // 依日期由新到舊排序
+      filtered.sort((a, b) => {
+        if (b.date !== a.date) return b.date.localeCompare(a.date);
+        return (b.createdAt || '').localeCompare(a.createdAt || '');
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white dark:bg-lavender-900/60 rounded-3xl p-8 text-center border border-lavender-100 dark:border-lavender-800/60">
+            <p class="text-sm text-slate-500 dark:text-slate-400">目前沒有符合條件的餐費記錄。</p>
+          </div>
+        `;
+        return;
+      }
+
+      // 依日期分組（僅呈現日期標題，不顯示每日小計）
+      const groups = new Map();
+      filtered.forEach((item) => {
+        if (!groups.has(item.date)) groups.set(item.date, []);
+        groups.get(item.date).push(item);
+      });
+
+      container.innerHTML = '';
+      groups.forEach((items, dateStr) => {
+        const groupEl = document.createElement('div');
+        groupEl.className = 'space-y-2';
+
+        const header = document.createElement('div');
+        header.className = 'px-2 text-xs font-medium text-slate-500 dark:text-slate-400';
+        header.textContent = `${dateStr}（${getWeekdayZh(dateStr)}）`;
+        groupEl.appendChild(header);
+
+        const card = document.createElement('div');
+        card.className = 'bg-white dark:bg-lavender-900/60 rounded-3xl divide-y divide-lavender-100 dark:divide-lavender-800/60 shadow-sm border border-lavender-100 dark:border-lavender-800/60 overflow-hidden';
+
+        items.forEach((item) => {
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = 'w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-lavender-50/70 dark:hover:bg-lavender-800/40 transition-colors';
+          const metaParts = [];
+          if (item.paymentMethod) metaParts.push(item.paymentMethod);
+          if (item.note) metaParts.push(item.note);
+
+          row.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2">
+                <span class="text-xs px-2.5 py-0.5 rounded-full bg-lavender-100 dark:bg-lavender-800/80 text-lavender-700 dark:text-lavender-200 font-medium">${escapeHtml(item.mealType)}</span>
+                <span class="text-sm text-slate-700 dark:text-slate-200 truncate">${escapeHtml(item.note || '無備註')}</span>
+              </div>
+              ${item.paymentMethod ? `<div class="text-[11px] text-slate-400 dark:text-slate-500 mt-1 pl-0.5">${escapeHtml(item.paymentMethod)}</div>` : ''}
+            </div>
+            <div class="text-base font-medium text-slate-800 dark:text-slate-100 shrink-0">${formatCurrency(item.amount)}</div>
+          `;
+          row.addEventListener('click', () => openExpenseModal(item));
+          card.appendChild(row);
+        });
+
+        groupEl.appendChild(card);
+        container.appendChild(groupEl);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // 補登與編輯彈窗
+    function openExpenseModal(item = null) {
+      const modal = document.getElementById('modal-expense');
+      const title = document.getElementById('modal-expense-title');
+      const deleteBtn = document.getElementById('btn-delete-single');
+
+      if (item) {
+        title.textContent = '修改餐費記錄';
+        document.getElementById('edit-id').value = item.id;
+        document.getElementById('edit-date').value = item.date;
+        document.getElementById('edit-amount').value = item.amount;
+        document.getElementById('edit-note').value = item.note || '';
+        state.editMealType = item.mealType;
+        state.editPaymentMethod = item.paymentMethod || '';
+        deleteBtn.classList.remove('hidden');
+      } else {
+        title.textContent = '補登餐費記錄';
+        document.getElementById('edit-id').value = '';
+        document.getElementById('edit-date').value = getTodayYMD();
+        document.getElementById('edit-amount').value = '';
+        document.getElementById('edit-note').value = '';
+        state.editMealType = '';
+        state.editPaymentMethod = '';
+        deleteBtn.classList.add('hidden');
+      }
+
+      refreshEditModalButtons();
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeExpenseModal() {
+      const modal = document.getElementById('modal-expense');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function refreshEditModalButtons() {
+      renderOptionButtons('edit-meal-group', MEAL_TYPES, state.editMealType, (val) => {
+        state.editMealType = val;
+        refreshEditModalButtons();
+      }, false);
+      renderOptionButtons('edit-payment-group', PAYMENT_METHODS, state.editPaymentMethod, (val) => {
+        state.editPaymentMethod = val;
+        refreshEditModalButtons();
+      }, true);
+    }
+
+    // ============================================================
+    // 8. 頁面三：每週財務檢視 & 每月結算
+    // ============================================================
+    function switchReportSubTab(tab) {
+      state.reportSubTab = tab;
+      const isWeekly = tab === 'weekly';
+      document.getElementById('subpage-weekly').classList.toggle('hidden', !isWeekly);
+      document.getElementById('subpage-monthly').classList.toggle('hidden', isWeekly);
+
+      const wkBtn = document.getElementById('tab-weekly');
+      const moBtn = document.getElementById('tab-monthly');
+      wkBtn.className = isWeekly
+        ? 'py-2.5 rounded-xl text-sm font-medium transition-all bg-white dark:bg-lavender-800 text-lavender-700 dark:text-lavender-100 shadow-sm'
+        : 'py-2.5 rounded-xl text-sm font-medium transition-all text-slate-500 dark:text-slate-400';
+      moBtn.className = !isWeekly
+        ? 'py-2.5 rounded-xl text-sm font-medium transition-all bg-white dark:bg-lavender-800 text-lavender-700 dark:text-lavender-100 shadow-sm'
+        : 'py-2.5 rounded-xl text-sm font-medium transition-all text-slate-500 dark:text-slate-400';
+    }
+
+    async function renderWeeklyView() {
+      const monday = state.selectedWeekMonday;
+      const sunday = addDays(monday, 6);
+      const startYMD = formatDateYMD(monday);
+      const endYMD = formatDateYMD(sunday);
+      const weekKey = `${startYMD}_${endYMD}`;
+
+      document.getElementById('weekly-period-label').textContent =
+        `${startYMD.replace(/-/g, '/')}（一）– ${endYMD.slice(5).replace(/-/g, '/')}（日）`;
+
+      // 控制收合 / 展開狀態
+      document.getElementById('weekly-collapsed-card').classList.toggle('hidden', state.isWeeklyExpanded);
+      document.getElementById('weekly-expanded-content').classList.toggle('hidden', !state.isWeeklyExpanded);
+
+      if (!state.isWeeklyExpanded) return;
+
+      // 讀取該週完整度確認狀態
+      const checkRec = await dbGet('weeklyChecks', weekKey);
+      const isComplete = Boolean(checkRec && checkRec.confirmed);
+      const checkbox = document.getElementById('weekly-complete-checkbox');
+      checkbox.checked = isComplete;
+      document.getElementById('wk-incomplete-hint').classList.toggle('hidden', isComplete);
+
+      // 計算本週餐費總額
+      const weekTotal = state.expenses
+        .filter((e) => e.date >= startYMD && e.date <= endYMD)
+        .reduce((sum, e) => sum + e.amount, 0);
+
+      // 對應月份：以該週週日所屬月份為準
+      const targetYear = sunday.getFullYear();
+      const targetMonth = sunday.getMonth(); // 0-indexed
+      const targetMonthKey = `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}`;
+      const daysInMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+
+      // 計算已經過天數與剩餘天數
+      const today = new Date();
+      let passedDays = daysInMonth;
+      if (targetYear === today.getFullYear() && targetMonth === today.getMonth()) {
+        passedDays = Math.max(1, today.getDate());
+      } else if (new Date(targetYear, targetMonth, 1) > today) {
+        passedDays = 1;
+      }
+      const remainingDays = Math.max(0, daysInMonth - passedDays);
+
+      // 本月累計餐費
+      const monthTotal = state.expenses
+        .filter((e) => e.date.startsWith(targetMonthKey))
+        .reduce((sum, e) => sum + e.amount, 0);
+
+      // 本月預估餐費總額
+      const estimatedMonthTotal = (monthTotal / passedDays) * daysInMonth;
+
+      // 預算狀態判斷
+      const budget = state.settings.monthlyBudget;
+      const thresholdMultiplier = 1 + (state.settings.riskThresholdPercent / 100);
+      let statusLabel = '穩定';
+      let statusMessage = '維持目前的消費節奏即可。';
+      let badgeClass = 'bg-lavender-100 dark:bg-lavender-800/80 text-lavender-800 dark:text-lavender-200';
+
+      if (estimatedMonthTotal > budget * thresholdMultiplier) {
+        statusLabel = '需調整';
+        statusMessage = '建議重新檢視近期消費安排。';
+        badgeClass = 'bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100';
+      } else if (estimatedMonthTotal > budget) {
+        statusLabel = '留意';
+        statusMessage = '接下來可稍微留意整體餐費。';
+        badgeClass = 'bg-stone-200/80 dark:bg-stone-800 text-stone-700 dark:text-stone-200';
+      }
+
+      document.getElementById('wk-total').textContent = formatCurrency(weekTotal);
+      document.getElementById('wk-month-label').textContent = `${targetMonth + 1} 月累計餐費`;
+      document.getElementById('wk-month-total').textContent = formatCurrency(monthTotal);
+      document.getElementById('wk-month-remaining-days').textContent = `${remainingDays} 天`;
+      document.getElementById('wk-month-estimated').textContent = formatCurrency(estimatedMonthTotal);
+
+      const badge = document.getElementById('wk-risk-badge');
+      badge.textContent = statusLabel;
+      badge.className = `text-xs font-medium px-3 py-1 rounded-full ${badgeClass}`;
+      document.getElementById('wk-risk-message').textContent = statusMessage;
+      document.getElementById('wk-budget-ref').textContent = formatCurrency(budget);
+    }
+
+    async function renderMonthlyView() {
+      const monthKey = state.selectedMonthKey;
+      document.getElementById('monthly-picker').value = monthKey;
+
+      const currentMonthKey = getCurrentMonthKey();
+      const isOngoing = monthKey >= currentMonthKey;
+      document.getElementById('monthly-ongoing-notice').classList.toggle('hidden', !isOngoing);
+
+      const monthExpenses = state.expenses.filter((e) => e.date.startsWith(monthKey));
+      const actualTotal = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
+      const budget = state.settings.monthlyBudget;
+      const diff = budget - actualTotal;
+      const withinBudget = actualTotal <= budget;
+
+      document.getElementById('mo-budget').textContent = formatCurrency(budget);
+      document.getElementById('mo-actual').textContent = formatCurrency(actualTotal);
+      document.getElementById('mo-diff').textContent = diff >= 0
+        ? `低於預算 ${formatCurrency(diff)}`
+        : `高於預算 ${formatCurrency(Math.abs(diff))}`;
+      document.getElementById('mo-within').textContent = withinBudget ? '是' : '否';
+
+      // 各餐別支出統計（簡潔清單）
+      const mealStatsEl = document.getElementById('mo-meal-stats');
+      mealStatsEl.innerHTML = '';
+      MEAL_TYPES.forEach((type) => {
+        const sum = monthExpenses
+          .filter((e) => e.mealType === type)
+          .reduce((acc, e) => acc + e.amount, 0);
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between py-1 border-b border-lavender-50 dark:border-lavender-800/40 last:border-0';
+        row.innerHTML = `
+          <span class="text-slate-600 dark:text-slate-300">${type}</span>
+          <span class="font-medium text-slate-700 dark:text-slate-200">${formatCurrency(sum)}</span>
+        `;
+        mealStatsEl.appendChild(row);
+      });
+
+      // 個人使用感受（讀取與保存）
+      const reviewRec = await dbGet('monthlyReviews', monthKey);
+      const savedFeeling = reviewRec ? reviewRec.feeling : '';
+      const feelingGroup = document.getElementById('mo-feeling-group');
+      feelingGroup.innerHTML = '';
+
+      MONTHLY_FEELINGS.forEach((text) => {
+        const selected = text === savedFeeling;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = selected
+          ? 'w-full text-left px-4 py-3 rounded-2xl text-sm bg-lavender-500 text-white font-medium transition-all'
+          : 'w-full text-left px-4 py-3 rounded-2xl text-sm bg-lavender-50/70 dark:bg-lavender-950/60 text-slate-700 dark:text-slate-300 border border-lavender-200/60 dark:border-lavender-800 hover:border-lavender-400 transition-all';
+        btn.textContent = text;
+        btn.addEventListener('click', async () => {
+          await dbPut('monthlyReviews', {
+            monthKey,
+            feeling: text,
+            updatedAt: new Date().toISOString()
+          });
+          showToast('已儲存本月感受');
+          renderMonthlyView();
+        });
+        feelingGroup.appendChild(btn);
+      });
+    }
+
+    // ============================================================
+    // 9. 頁面四：設定、匯出還原、PWA 檔案下載與重置
+    // ============================================================
+    function renderSettingsPage() {
+      document.getElementById('set-budget').value = state.settings.monthlyBudget;
+      document.getElementById('set-threshold').value = state.settings.riskThresholdPercent;
+      applyTheme(state.settings.theme);
+    }
+
+    function downloadFile(filename, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function exportCSV() {
+      const header = ['日期', '餐別', '金額', '付款方式', '備註'];
+      const sorted = [...state.expenses].sort((a, b) => a.date.localeCompare(b.date));
+      const rows = sorted.map((e) => [
+        e.date,
+        e.mealType,
+        e.amount,
+        e.paymentMethod || '',
+        `"${String(e.note || '').replace(/"/g, '""')}"`
+      ].join(','));
+      const csvContent = '\uFEFF' + [header.join(','), ...rows].join('\r\n');
+      downloadFile(`meal-expenses-${getTodayYMD()}.csv`, csvContent, 'text/csv;charset=utf-8;');
+      showToast('已匯出 CSV');
+    }
+
+    async function exportJSON() {
+      const weeklyChecks = await dbGetAll('weeklyChecks');
+      const monthlyReviews = await dbGetAll('monthlyReviews');
+      const v2Reserved = {};
+      for (const storeName of V2_RESERVED_STORES) {
+        v2Reserved[storeName] = await dbGetAll(storeName);
+      }
+
+      const payload = {
+        app: 'MealPeacePWA',
+        schemaVersion: 1,
+        exportedAt: new Date().toISOString(),
+        settings: state.settings,
+        expenses: state.expenses,
+        weeklyChecks,
+        monthlyReviews,
+        v2Reserved
+      };
+      downloadFile(`meal-peace-backup-${getTodayYMD()}.json`, JSON.stringify(payload, null, 2), 'application/json');
+      showToast('已匯出 JSON 備份');
+    }
+
+    async function executeImportJSON(data) {
+      try {
+        await dbClear('expenses');
+        await dbClear('weeklyChecks');
+        await dbClear('monthlyReviews');
+
+        if (Array.isArray(data.expenses)) {
+          for (const item of data.expenses) {
+            if (item && item.id && item.date && item.amount) {
+              await dbPut('expenses', item);
+            }
+          }
+        }
+        if (Array.isArray(data.weeklyChecks)) {
+          for (const item of data.weeklyChecks) {
+            if (item && item.weekKey) await dbPut('weeklyChecks', item);
+          }
+        }
+        if (Array.isArray(data.monthlyReviews)) {
+          for (const item of data.monthlyReviews) {
+            if (item && item.monthKey) await dbPut('monthlyReviews', item);
+          }
+        }
+        if (data.settings) {
+          state.settings = { ...DEFAULT_SETTINGS, ...data.settings };
+          await saveSettingsToDB();
+        }
+        if (data.v2Reserved && typeof data.v2Reserved === 'object') {
+          for (const storeName of V2_RESERVED_STORES) {
+            await dbClear(storeName);
+            const arr = data.v2Reserved[storeName];
+            if (Array.isArray(arr)) {
+              for (const rec of arr) {
+                if (rec && rec.id) await dbPut(storeName, rec);
+              }
+            }
+          }
+        }
+
+        state.expenses = await dbGetAll('expenses');
+        applyTheme(state.settings.theme);
+        renderSettingsPage();
+        showToast('資料已還原');
+      } catch (err) {
+        console.error(err);
+        showToast('還原失敗，請確認檔案格式');
+      }
+    }
+
+    async function saveSettingsToDB() {
+      await dbPut('settings', { key: 'monthlyBudget', value: state.settings.monthlyBudget });
+      await dbPut('settings', { key: 'riskThresholdPercent', value: state.settings.riskThresholdPercent });
+      await dbPut('settings', { key: 'theme', value: state.settings.theme });
+    }
+
+    // ============================================================
+    // 10. PWA Manifest、SVG Icon 與 Service Worker 實作
+    // ============================================================
+    function generateSvgIconDataUrl() {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+        <rect width="512" height="512" rx="120" fill="#8874BF"/>
+        <path d="M120 256h272" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round"/>
+        <path d="M148 256a108 108 0 0 0 216 0" fill="none" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round"/>
+        <path d="M204 388h104" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round"/>
+      </svg>`;
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    }
+
+    function getStandardManifestObject() {
+      const iconUrl = generateSvgIconDataUrl();
+      return {
+        name: '食光・個人低干預餐費管理',
+        short_name: '食光餐費',
+        description: '低心理負擔的個人餐費記錄與預算管理工具',
+        start_url: './index.html',
+        display: 'standalone',
+        background_color: '#F7F5FB',
+        theme_color: '#8874BF',
+        orientation: 'portrait',
+        icons: [
+          { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+          { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+        ]
+      };
+    }
+
+    function getStandardServiceWorkerCode() {
+      return `const CACHE_NAME = 'meal-peace-pwa-v1';
+const CORE_ASSETS = ['./', './index.html', './manifest.json'];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
+  );
+  self.clients.claim();
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      const networkFetch = fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return response;
+        })
+        .catch(() => cached);
+      return cached || networkFetch;
+    })
+  );
+});
+`;
+    }
+
+    function setupPWA() {
+      const iconUrl = generateSvgIconDataUrl();
+      document.getElementById('dynamic-favicon').href = iconUrl;
+      document.getElementById('dynamic-apple-icon').href = iconUrl;
+
+      try {
+        const manifestBlob = new Blob([JSON.stringify(getStandardManifestObject())], { type: 'application/manifest+json' });
+        document.getElementById('dynamic-manifest').href = URL.createObjectURL(manifestBlob);
+      } catch (e) {
+        // 忽略受限環境錯誤
+      }
+
+      // 安全註冊 Service Worker（在 HTTPS 正式環境啟用，沙盒預覽環境不報錯）
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {
+          // 單檔預覽環境無實體 sw.js 時安靜略過
+        });
+      }
+
+      // 離線狀態指示
+      const updateOnlineStatus = () => {
+        document.getElementById('offline-badge').classList.toggle('hidden', navigator.onLine);
+      };
+      window.addEventListener('online', updateOnlineStatus);
+      window.addEventListener('offline', updateOnlineStatus);
+      updateOnlineStatus();
+    }
+
+    // ============================================================
+    // 11. 事件綁定與初始化
+    // ============================================================
+    async function bootstrap() {
+      setupPWA();
+
+      // 載入 IndexedDB 資料
+      try {
+        const savedSettings = await dbGetAll('settings');
+        savedSettings.forEach((s) => {
+          if (s.key in state.settings) state.settings[s.key] = s.value;
+        });
+        state.expenses = await dbGetAll('expenses');
+      } catch (err) {
+        console.error('IndexedDB 讀取失敗:', err);
+      }
+
+      applyTheme(state.settings.theme);
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        if (state.settings.theme === 'system') applyTheme('system');
+      });
+
+      // 初始化週期與月份預設值
+      state.selectedWeekMonday = getLastWeekMonday();
+      state.selectedMonthKey = getPreviousMonthKey();
+
+      // 綁定底部導覽
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        btn.addEventListener('click', () => switchPage(btn.dataset.nav));
+      });
+
+      // 初始化首頁
+      initRecordPage();
+
+      // 綁定明細頁篩選與彈窗
+      document.getElementById('filter-month').addEventListener('change', renderDetailsPage);
+      document.getElementById('filter-meal').addEventListener('change', renderDetailsPage);
+      document.getElementById('btn-clear-filter').addEventListener('click', () => {
+        document.getElementById('filter-month').value = '';
+        document.getElementById('filter-meal').value = '';
+        renderDetailsPage();
+      });
+      document.getElementById('btn-open-add-modal').addEventListener('click', () => openExpenseModal(null));
+      document.getElementById('btn-close-expense-modal').addEventListener('click', closeExpenseModal);
+      document.getElementById('modal-expense').addEventListener('click', (e) => {
+        if (e.target.id === 'modal-expense') closeExpenseModal();
+      });
+
+      document.getElementById('modal-expense-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('edit-id').value;
+        const date = document.getElementById('edit-date').value;
+        const amount = Number(document.getElementById('edit-amount').value);
+        const note = document.getElementById('edit-note').value.trim();
+
+        if (!amount || amount <= 0 || !state.editMealType || !date) {
+          showToast('請完整填寫日期、餐別與金額');
+          return;
+        }
+
+        const nowIso = new Date().toISOString();
+        if (id) {
+          const idx = state.expenses.findIndex((x) => x.id === id);
+          const updated = {
+            ...(idx >= 0 ? state.expenses[idx] : { id, createdAt: nowIso }),
+            date,
+            mealType: state.editMealType,
+            amount: Math.round(amount),
+            paymentMethod: state.editPaymentMethod || '',
+            note,
+            updatedAt: nowIso
+          };
+          await dbPut('expenses', updated);
+          if (idx >= 0) state.expenses[idx] = updated;
+          showToast('已更新');
+        } else {
+          const created = {
+            id: `exp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            date,
+            mealType: state.editMealType,
+            amount: Math.round(amount),
+            paymentMethod: state.editPaymentMethod || '',
+            note,
+            createdAt: nowIso,
+            updatedAt: nowIso
+          };
+          await dbPut('expenses', created);
+          state.expenses.push(created);
+          showToast('已記錄');
+        }
+
+        closeExpenseModal();
+        renderDetailsPage();
+      });
+
+      document.getElementById('btn-delete-single').addEventListener('click', async () => {
+        const id = document.getElementById('edit-id').value;
+        if (!id) return;
+        await dbDelete('expenses', id);
+        state.expenses = state.expenses.filter((x) => x.id !== id);
+        closeExpenseModal();
+        renderDetailsPage();
+        showToast('已刪除');
+      });
+
+      // 綁定週報 / 月報切換與操作
+      document.getElementById('tab-weekly').addEventListener('click', () => switchReportSubTab('weekly'));
+      document.getElementById('tab-monthly').addEventListener('click', () => {
+        switchReportSubTab('monthly');
+        renderMonthlyView();
+      });
+
+      document.getElementById('btn-prev-week').addEventListener('click', () => {
+        state.selectedWeekMonday = addDays(state.selectedWeekMonday, -7);
+        state.isWeeklyExpanded = false;
+        renderWeeklyView();
+      });
+      document.getElementById('btn-next-week').addEventListener('click', () => {
+        state.selectedWeekMonday = addDays(state.selectedWeekMonday, 7);
+        state.isWeeklyExpanded = false;
+        renderWeeklyView();
+      });
+      document.getElementById('btn-expand-weekly').addEventListener('click', () => {
+        state.isWeeklyExpanded = true;
+        renderWeeklyView();
+      });
+      document.getElementById('btn-collapse-weekly').addEventListener('click', () => {
+        state.isWeeklyExpanded = false;
+        renderWeeklyView();
+      });
+      document.getElementById('weekly-complete-checkbox').addEventListener('change', async (e) => {
+        const startYMD = formatDateYMD(state.selectedWeekMonday);
+        const endYMD = formatDateYMD(addDays(state.selectedWeekMonday, 6));
+        const weekKey = `${startYMD}_${endYMD}`;
+        await dbPut('weeklyChecks', {
+          weekKey,
+          confirmed: e.target.checked,
+          updatedAt: new Date().toISOString()
+        });
+        document.getElementById('wk-incomplete-hint').classList.toggle('hidden', e.target.checked);
+      });
+
+      document.getElementById('monthly-picker').addEventListener('change', (e) => {
+        if (e.target.value) {
+          state.selectedMonthKey = e.target.value;
+          renderMonthlyView();
+        }
+      });
+
+      // 綁定設定頁
+      document.getElementById('btn-save-budget-settings').addEventListener('click', async () => {
+        const budget = Number(document.getElementById('set-budget').value);
+        const threshold = Number(document.getElementById('set-threshold').value);
+        if (!budget || budget < 100 || !threshold || threshold < 1 || threshold > 100) {
+          showToast('請輸入有效的預算與百分比');
+          return;
+        }
+        state.settings.monthlyBudget = Math.round(budget);
+        state.settings.riskThresholdPercent = Math.round(threshold);
+        await saveSettingsToDB();
+        showToast('設定已儲存');
+      });
+
+      document.querySelectorAll('.theme-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          state.settings.theme = btn.dataset.theme;
+          applyTheme(state.settings.theme);
+          await saveSettingsToDB();
+        });
+      });
+
+      document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+      document.getElementById('btn-export-json').addEventListener('click', exportJSON);
+
+      document.getElementById('input-import-json').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            state.pendingImportData = JSON.parse(reader.result);
+            const modal = document.getElementById('modal-import-confirm');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+          } catch (err) {
+            showToast('無效的 JSON 檔案');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('btn-cancel-import').addEventListener('click', () => {
+        state.pendingImportData = null;
+        document.getElementById('modal-import-confirm').classList.add('hidden');
+        document.getElementById('modal-import-confirm').classList.remove('flex');
+      });
+
+      document.getElementById('btn-confirm-import').addEventListener('click', async () => {
+        const data = state.pendingImportData;
+        state.pendingImportData = null;
+        document.getElementById('modal-import-confirm').classList.add('hidden');
+        document.getElementById('modal-import-confirm').classList.remove('flex');
+        if (data) await executeImportJSON(data);
+      });
+
+      // PWA 檔案下載
+      document.getElementById('btn-download-manifest').addEventListener('click', () => {
+        downloadFile('manifest.json', JSON.stringify(getStandardManifestObject(), null, 2), 'application/manifest+json');
+        showToast('已下載 manifest.json');
+      });
+      document.getElementById('btn-download-sw').addEventListener('click', () => {
+        downloadFile('sw.js', getStandardServiceWorkerCode(), 'application/javascript');
+        showToast('已下載 sw.js');
+      });
+
+      // 刪除全部資料（二次確認）
+      const deleteAllModal = document.getElementById('modal-delete-all');
+      const deleteConfirmInput = document.getElementById('input-delete-confirm');
+      const confirmDeleteBtn = document.getElementById('btn-confirm-delete-all');
+
+      document.getElementById('btn-open-delete-all').addEventListener('click', () => {
+        deleteConfirmInput.value = '';
+        confirmDeleteBtn.disabled = true;
+        deleteAllModal.classList.remove('hidden');
+        deleteAllModal.classList.add('flex');
+      });
+
+      deleteConfirmInput.addEventListener('input', () => {
+        confirmDeleteBtn.disabled = deleteConfirmInput.value.trim() !== '確認刪除';
+      });
+
+      document.getElementById('btn-cancel-delete-all').addEventListener('click', () => {
+        deleteAllModal.classList.add('hidden');
+        deleteAllModal.classList.remove('flex');
+      });
+
+      confirmDeleteBtn.addEventListener('click', async () => {
+        if (deleteConfirmInput.value.trim() !== '確認刪除') return;
+        await dbClear('expenses');
+        await dbClear('settings');
+        await dbClear('weeklyChecks');
+        await dbClear('monthlyReviews');
+        for (const storeName of V2_RESERVED_STORES) {
+          await dbClear(storeName);
+        }
+        state.expenses = [];
+        state.settings = { ...DEFAULT_SETTINGS };
+        applyTheme(state.settings.theme);
+        renderSettingsPage();
+        deleteAllModal.classList.add('hidden');
+        deleteAllModal.classList.remove('flex');
+        showToast('已清除全部資料');
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', bootstrap);
+  </script>
+</body>
+</html>
