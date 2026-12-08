@@ -1,6 +1,6 @@
 {
-  "name": "食光・個人低干預餐費管理",
-  "short_name": "食光餐費",
+  "name": "食光",
+  "short_name": "食光",
   "description": "低心理負擔的個人餐費記錄與預算管理工具",
   "start_url": "./index.html",
   "display": "standalone",
