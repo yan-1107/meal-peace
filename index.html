@@ -209,7 +209,7 @@
               id="filter-month"
               type="month"
               aria-label="篩選月份"
-              class="w-full rounded-2xl bg-lavender-50/70 dark:bg-lavender-950/60 border border-lavender-200/70 dark:border-lavender-800 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:border-lavender-500"
+              class="col-span-2 w-full rounded-2xl bg-lavender-50/70 dark:bg-lavender-950/60 border border-lavender-200/70 dark:border-lavender-800 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:border-lavender-500"
             />
             <select
               id="filter-meal"
@@ -223,6 +223,18 @@
               <option value="點心">點心</option>
               <option value="飲料">飲料</option>
               <option value="其他">其他</option>
+            </select>
+            <select
+              id="filter-payment"
+              aria-label="篩選付款方式"
+              class="w-full rounded-2xl bg-lavender-50/70 dark:bg-lavender-950/60 border border-lavender-200/70 dark:border-lavender-800 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:border-lavender-500"
+            >
+              <option value="">全部付款方式</option>
+              <option value="現金">現金</option>
+              <option value="一銀信用卡">一銀信用卡</option>
+              <option value="台新信用卡">台新信用卡</option>
+              <option value="其他">其他</option>
+              <option value="__EMPTY__">未填寫</option>
             </select>
           </div>
         </div>
@@ -1005,6 +1017,7 @@
     function renderDetailsPage() {
       const monthFilter = document.getElementById('filter-month').value;
       const mealFilter = document.getElementById('filter-meal').value;
+      const paymentFilter = document.getElementById('filter-payment').value;
       const container = document.getElementById('details-list');
 
       let filtered = [...state.expenses];
@@ -1013,6 +1026,13 @@
       }
       if (mealFilter) {
         filtered = filtered.filter((item) => item.mealType === mealFilter);
+      }
+      if (paymentFilter) {
+        if (paymentFilter === '__EMPTY__') {
+          filtered = filtered.filter((item) => !item.paymentMethod);
+        } else {
+          filtered = filtered.filter((item) => item.paymentMethod === paymentFilter);
+        }
       }
 
       // 依日期由新到舊排序
@@ -1547,9 +1567,11 @@ self.addEventListener('fetch', (event) => {
       // 綁定明細頁篩選與彈窗
       document.getElementById('filter-month').addEventListener('change', renderDetailsPage);
       document.getElementById('filter-meal').addEventListener('change', renderDetailsPage);
+      document.getElementById('filter-payment').addEventListener('change', renderDetailsPage);
       document.getElementById('btn-clear-filter').addEventListener('click', () => {
         document.getElementById('filter-month').value = '';
         document.getElementById('filter-meal').value = '';
+        document.getElementById('filter-payment').value = '';
         renderDetailsPage();
       });
       document.getElementById('btn-open-add-modal').addEventListener('click', () => openExpenseModal(null));
